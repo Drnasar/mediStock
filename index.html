@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medicine Stock & Billing POS</title>
+  <!-- html5-qrcode library for Camera QR & Barcode scanning -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --accent: #1d4ed8;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    .topbar {
+      background: var(--primary);
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .topbar h1 { margin: 0; font-size: 17px; font-weight: 600; }
+    .topbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    .container {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 14px;
+      padding: 14px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+    .card h2 {
+      margin: 0 0 10px 0;
+      font-size: 15px;
+      color: var(--primary-dark);
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 6px;
+    }
+
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(15,118,110,0.15); }
+
+    .btn {
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-light { background: #e2e8f0; color: var(--text); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 4px 8px; font-size: 12px; }
+
+    .scan-row { display: flex; gap: 6px; margin-bottom: 10px; }
+    .scan-row input { flex: 1; font-weight: 600; }
+
+    #reader {
+      width: 100%;
+      margin-top: 8px;
+      border-radius: 8px;
+      overflow: hidden;
+      display: none;
+      border: 1px solid var(--border);
+    }
+
+    .status-msg {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      display: none;
+    }
+    .status-ok { display: block; background: #dcfce7; color: #166534; }
+    .status-err { display: block; background: #fee2e2; color: #991b1b; }
+    .status-warn { display: block; background: #fef3c7; color: #92400e; }
+
+    .search-results {
+      max-height: 250px;
+      overflow-y: auto;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      margin-top: 8px;
+    }
+    .med-item {
+      padding: 8px 10px;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+    }
+    .med-item:hover { background: #f8fafc; }
+    .med-item:last-child { border-bottom: none; }
+    .med-name { font-weight: 600; font-size: 13px; }
+    .med-meta { font-size: 11px; color: var(--muted); }
+    .badge {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-low { background: #fef3c7; color: #92400e; }
+    .badge-out { background: #fee2e2; color: #991b1b; }
+
+    .customer-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr 0.9fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 600px) {
+      .customer-grid { grid-template-columns: 1fr; }
+    }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      padding: 8px 6px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      font-size: 13px;
+    }
+    th { background: #f8fafc; color: var(--muted); font-size: 12px; }
+    .num { text-align: right; }
+    .qty-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .qty-box input {
+      width: 48px;
+      text-align: center;
+      padding: 3px;
+    }
+
+    .totals-box {
+      margin-top: 12px;
+      border-top: 2px solid #e2e8f0;
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .total-line { display: flex; gap: 16px; align-items: center; min-width: 240px; justify-content: space-between; }
+    .grand-total { font-size: 18px; font-weight: 700; color: var(--primary-dark); }
+
+    .bill-actions {
+      margin-top: 14px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Receipt Modal & Print Styles */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      border-radius: 10px;
+      max-width: 420px;
+      width: 100%;
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    #receiptArea {
+      font-family: "Courier New", Courier, monospace;
+      color: #000;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .rcpt-center { text-align: center; }
+    .rcpt-hr { border-top: 1px dashed #000; margin: 6px 0; }
+    .rcpt-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .rcpt-table th, .rcpt-table td {
+      border: none;
+      padding: 2px 0;
+      color: #000;
+    }
+
+    @media print {
+      body * { visibility: hidden !important; }
+      #receiptArea, #receiptArea * { visibility: visible !important; }
+      #receiptArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        max-width: 80mm;
+        padding: 4mm;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar no-print">
+    <h1 id="storeTitle">🏥 Medicine Stock & Billing POS</h1>
+    <div class="topbar-actions">
+      <select id="reprintSelect" style="width:auto; min-width:190px; background:#fff;" onchange="handleReprintSelect()">
+        <option value="">🖨️ Reprint Previous Bill...</option>
+      </select>
+      <button class="btn btn-light btn-sm" onclick="loadInitialData()">🔄 Refresh Stock</button>
+    </div>
+  </div>
+
+  <!-- Shown only when opened outside Google Apps Script (e.g. Netlify / GitHub Pages for Camera) -->
+  <div id="apiConfigBar" class="no-print" style="display:none; background:#fffbeb; border-bottom:1px solid #fcd34d; padding:8px 16px;">
+    <div style="max-width:1400px; margin:0 auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <strong style="font-size:12px; color:#92400e;">🔗 Apps Script Web App URL:</strong>
+      <input id="scriptUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1; min-width:240px; padding:6px 8px; font-size:13px;" />
+      <button class="btn btn-primary btn-sm" onclick="saveScriptUrl()">Connect & Load</button>
+    </div>
+  </div>
+
+  <div class="container no-print">
+    <!-- Left Column: Scanner & Medicine Search -->
+    <div class="card">
+      <h2>1. Scan QR / Barcode or Search</h2>
+
+      <label for="barcodeInput">USB / Bluetooth Scanner (or type code + Enter)</label>
+      <div class="scan-row">
+        <input id="barcodeInput" type="text" placeholder="Scan bottle QR / Barcode here..." autofocus />
+        <button class="btn btn-primary" onclick="handleManualCode()">Add</button>
+      </div>
+
+      <button id="camBtn" class="btn btn-accent" style="width:100%;" onclick="toggleCamera()">
+        📷 Scan Using Camera (QR / Barcode)
+      </button>
+      <div id="reader"></div>
+
+      <div id="scanStatus" class="status-msg"></div>
+
+      <div style="margin-top:12px;">
+        <label for="searchInput">Quick Search Medicine (Name / Code)</label>
+        <input id="searchInput" type="text" placeholder="Type medicine name..." oninput="renderMedicineList()" />
+      </div>
+
+      <div id="medList" class="search-results">
+        <div style="padding:12px; color:#64748b;">Loading medicines...</div>
+      </div>
+    </div>
+
+    <!-- Right Column: Current Bill -->
+    <div class="card">
+      <h2>2. Current Bill</h2>
+
+      <div class="customer-grid">
+        <div>
+          <label for="custName">Customer / Patient Name</label>
+          <input id="custName" type="text" placeholder="Walk-in Customer" />
+        </div>
+        <div>
+          <label for="custPhone">Phone (Optional)</label>
+          <input id="custPhone" type="tel" placeholder="Phone number" />
+        </div>
+        <div>
+          <label for="payMode">Payment Mode</label>
+          <select id="payMode">
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Card">Card</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Medicine</th>
+              <th class="num">Price</th>
+              <th style="text-align:center;">Qty</th>
+              <th class="num">Total</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="cartBody">
+            <tr><td colspan="5" style="text-align:center; color:#64748b; padding:24px;">Scan a medicine bottle to start billing</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="totals-box">
+        <div class="total-line">
+          <span>Subtotal:</span>
+          <strong id="subtotalVal">₹0.00</strong>
+        </div>
+        <div class="total-line">
+          <span>Discount (₹):</span>
+          <input id="discountInput" type="number" min="0" step="0.5" value="0" style="width:90px; text-align:right;" oninput="renderCart()" />
+        </div>
+        <div class="total-line grand-total">
+          <span>Grand Total:</span>
+          <span id="grandTotalVal">₹0.00</span>
+        </div>
+      </div>
+
+      <div class="bill-actions">
+        <button class="btn btn-light" onclick="clearCart()">Clear Bill</button>
+        <button id="saveBillBtn" class="btn btn-primary" onclick="submitBill()">💾 Save & Print Bill</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Printable Receipt Modal -->
+  <div id="receiptModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div id="receiptArea"></div>
+      <div class="bill-actions no-print" style="margin-top:14px;">
+        <button class="btn btn-light" onclick="closeReceiptModal()">Close</button>
+        <button class="btn btn-primary" onclick="window.print()">🖨️ Print Bill</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Optional: paste your Apps Script Web App URL here if hosting standalone (Netlify / GitHub Pages)
+    const DEFAULT_SCRIPT_URL = '';
+    const IS_GAS_ENV = typeof google !== 'undefined' && google.script && google.script.run;
+
+    let medicines = [];
+    let medByCode = new Map();
+    let cart = []; // { barcode, name, batch, expiry, price, stock, qty }
+    let config = { storeName: 'MEDICAL STORE', storeSubtitle: '', currency: '₹' };
+    let html5QrCode = null;
+    let cameraRunning = false;
+    let lastScanText = '';
+    let lastScanTime = 0;
+
+    function getScriptUrl() {
+      return (localStorage.getItem('gas_pos_url') || DEFAULT_SCRIPT_URL || '').trim();
+    }
+
+    function saveScriptUrl() {
+      const val = document.getElementById('scriptUrlInput').value.trim();
+      if (!val || !val.startsWith('http')) {
+        showStatus('Please paste a valid Google Apps Script Web App URL (https://script.google.com/macros/s/AKfycbwUC5kMxk7lNhtK430zQbNGNsHIjG8P5rElIJG9tEjFE1UbVUhmwvPoZ7Qri6cnVDb3PA/exec)', 'err');
+        return;
+      }
+      localStorage.setItem('gas_pos_url', val);
+      loadInitialData();
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      if (!IS_GAS_ENV) {
+        document.getElementById('apiConfigBar').style.display = 'block';
+        document.getElementById('scriptUrlInput').value = getScriptUrl();
+      }
+      loadInitialData();
+
+      const barcodeInput = document.getElementById('barcodeInput');
+      barcodeInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleManualCode();
+        }
+      });
+    });
+
+    async function apiGet(action, params = {}) {
+      const url = getScriptUrl();
+      if (!url) {
+        throw new Error('Paste your Apps Script Web App URL in the top yellow bar and click "Connect & Load".');
+      }
+      const qs = new URLSearchParams({ action, ...params }).toString();
+      const resp = await fetch(`${url}?${qs}`, { method: 'GET', redirect: 'follow' });
+      const json = await resp.json();
+      if (!json.ok) throw new Error(json.error || 'Request failed');
+      return json.data;
+    }
+
+    async function apiPost(action, payload) {
+      const url = getScriptUrl();
+      if (!url) {
+        throw new Error('Paste your Apps Script Web App URL in the top yellow bar first.');
+      }
+      const resp = await fetch(url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, payload })
+      });
+      const json = await resp.json();
+      if (!json.ok) throw new Error(json.error || 'Request failed');
+      return json.data;
+    }
+
+    function applyInitialData(data) {
+      config = data.config || config;
+      medicines = data.medicines || [];
+      medByCode.clear();
+      medicines.forEach(m => {
+        if (m.barcode) medByCode.set(m.barcode, m);
+      });
+      document.getElementById('storeTitle').textContent = '🏥 ' + config.storeName;
+      renderMedicineList();
+      renderRecentBills(data.recentBills || []);
+    }
+
+    function loadInitialData() {
+      if (IS_GAS_ENV) {
+        google.script.run
+          .withSuccessHandler(applyInitialData)
+          .withFailureHandler((err) => showStatus(err.message, 'err'))
+          .getInitialData();
+      } else {
+        apiGet('init')
+          .then((data) => {
+            applyInitialData(data);
+            showStatus('Connected to Google Sheet!', 'ok');
+          })
+          .catch((err) => showStatus(err.message, 'warn'));
+      }
+    }
+
+    function renderRecentBills(bills) {
+      const sel = document.getElementById('reprintSelect');
+      sel.innerHTML = '<option value="">🖨️ Reprint Previous Bill...</option>';
+      bills.forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b.billNo;
+        opt.textContent = `${b.billNo} (${config.currency}${b.grandTotal})`;
+        sel.appendChild(opt);
+      });
+    }
+
+    function handleReprintSelect() {
+      const sel = document.getElementById('reprintSelect');
+      const billNo = sel.value;
+      if (!billNo) return;
+      sel.value = '';
+      if (IS_GAS_ENV) {
+        google.script.run
+          .withSuccessHandler((bill) => openReceipt(bill, false))
+          .withFailureHandler((err) => showStatus(err.message, 'err'))
+          .getBillForPrint(billNo);
+      } else {
+        apiGet('getBill', { billNo })
+          .then((bill) => openReceipt(bill, false))
+          .catch((err) => showStatus(err.message, 'err'));
+      }
+    }
+
+    function handleManualCode() {
+      const input = document.getElementById('barcodeInput');
+      const code = input.value.trim();
+      input.value = '';
+      input.focus();
+      if (!code) return;
+      processScannedCode(code);
+    }
+
+    function processScannedCode(code) {
+      const cleanCode = String(code || '').trim();
+      if (!cleanCode) return;
+
+      const med = medByCode.get(cleanCode);
+      if (!med) {
+        beep(false);
+        showStatus(`Unknown code: "${cleanCode}" — Add this code to the Medicines sheet.`, 'err');
+        return;
+      }
+      addMedicineToCart(med);
+    }
+
+    function addMedicineToCart(med) {
+      if (med.stock <= 0) {
+        beep(false);
+        showStatus(`Out of stock: ${med.name}`, 'err');
+        return;
+      }
+
+      const existing = cart.find(c => c.barcode === med.barcode);
+      if (existing) {
+        if (existing.qty + 1 > med.stock) {
+          beep(false);
+          showStatus(`Only ${med.stock} left in stock for ${med.name}`, 'warn');
+          return;
+        }
+        existing.qty += 1;
+      } else {
+        cart.push({
+          barcode: med.barcode,
+          name: med.name,
+          batch: med.batch,
+          expiry: med.expiry,
+          price: med.price,
+          stock: med.stock,
+          qty: 1
+        });
+      }
+
+      beep(true);
+      showStatus(`Added: ${med.name} (${config.currency}${med.price.toFixed(2)})`, 'ok');
+      renderCart();
+    }
+
+    function updateQty(idx, newQty) {
+      const item = cart[idx];
+      if (!item) return;
+      const qty = Math.floor(Number(newQty) || 0);
+      if (qty <= 0) {
+        removeCartItem(idx);
+        return;
+      }
+      if (qty > item.stock) {
+        showStatus(`Max available stock for ${item.name} is ${item.stock}`, 'warn');
+        item.qty = item.stock;
+      } else {
+        item.qty = qty;
+      }
+      renderCart();
+    }
+
+    function removeCartItem(idx) {
+      cart.splice(idx, 1);
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      document.getElementById('discountInput').value = 0;
+      renderCart();
+      document.getElementById('barcodeInput').focus();
+    }
+
+    function renderMedicineList() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const container = document.getElementById('medList');
+
+      const filtered = medicines.filter(m =>
+        !q || m.name.toLowerCase().includes(q) || m.barcode.toLowerCase().includes(q)
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div style="padding:12px; color:#64748b;">No medicines found.</div>';
+        return;
+      }
+
+      container.innerHTML = '';
+      filtered.slice(0, 120).forEach(m => {
+        const div = document.createElement('div');
+        div.className = 'med-item';
+        div.onclick = () => addMedicineToCart(m);
+
+        let badgeClass = 'badge-ok';
+        let badgeText = `Stock: ${m.stock}`;
+        if (m.stock <= 0) {
+          badgeClass = 'badge-out';
+          badgeText = 'Out of Stock';
+        } else if (m.stock <= m.reorderLevel) {
+          badgeClass = 'badge-low';
+          badgeText = `Low: ${m.stock}`;
+        }
+
+        div.innerHTML = `
+          <div>
+            <div class="med-name">${escapeHtml(m.name)}</div>
+            <div class="med-meta">${escapeHtml(m.barcode)} • ${config.currency}${m.price.toFixed(2)}</div>
+          </div>
+          <span class="badge ${badgeClass}">${badgeText}</span>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function renderCart() {
+      const tbody = document.getElementById('cartBody');
+      if (cart.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b; padding:24px;">Scan a medicine bottle to start billing</td></tr>';
+      } else {
+        tbody.innerHTML = '';
+        cart.forEach((item, idx) => {
+          const lineTotal = item.price * item.qty;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>
+              <div style="font-weight:600;">${escapeHtml(item.name)}</div>
+              <div style="font-size:11px; color:#64748b;">Stock: ${item.stock}${item.expiry ? ' • Exp: ' + escapeHtml(item.expiry) : ''}</div>
+            </td>
+            <td class="num">${config.currency}${item.price.toFixed(2)}</td>
+            <td style="text-align:center;">
+              <div class="qty-box">
+                <button class="btn btn-light btn-sm" onclick="updateQty(${idx}, ${item.qty - 1})">-</button>
+                <input type="number" min="1" max="${item.stock}" value="${item.qty}" onchange="updateQty(${idx}, this.value)" />
+                <button class="btn btn-light btn-sm" onclick="updateQty(${idx}, ${item.qty + 1})">+</button>
+              </div>
+            </td>
+            <td class="num"><strong>${config.currency}${lineTotal.toFixed(2)}</strong></td>
+            <td style="text-align:right;">
+              <button class="btn btn-danger btn-sm" onclick="removeCartItem(${idx})">×</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      const subtotal = cart.reduce((sum, x) => sum + x.price * x.qty, 0);
+      let discount = Math.max(0, Number(document.getElementById('discountInput').value) || 0);
+      if (discount > subtotal) discount = subtotal;
+      const grandTotal = Math.max(0, subtotal - discount);
+
+      document.getElementById('subtotalVal').textContent = config.currency + subtotal.toFixed(2);
+      document.getElementById('grandTotalVal').textContent = config.currency + grandTotal.toFixed(2);
+    }
+
+    function submitBill() {
+      if (cart.length === 0) {
+        showStatus('Please scan or add at least one medicine.', 'warn');
+        return;
+      }
+
+      const btn = document.getElementById('saveBillBtn');
+      btn.disabled = true;
+      btn.textContent = 'Saving Bill...';
+
+      const payload = {
+        customerName: document.getElementById('custName').value.trim() || 'Walk-in Customer',
+        customerPhone: document.getElementById('custPhone').value.trim(),
+        paymentMode: document.getElementById('payMode').value,
+        discount: Number(document.getElementById('discountInput').value) || 0,
+        items: cart.map(c => ({ barcode: c.barcode, qty: c.qty }))
+      };
+
+      const onBillSaved = (res) => {
+        btn.disabled = false;
+        btn.textContent = '💾 Save & Print Bill';
+
+        // Refresh local medicine stock & recent bills
+        medicines = res.medicines || medicines;
+        medByCode.clear();
+        medicines.forEach(m => { if (m.barcode) medByCode.set(m.barcode, m); });
+        renderMedicineList();
+        renderRecentBills(res.recentBills || []);
+
+        // Clear current cart
+        cart = [];
+        document.getElementById('custName').value = '';
+        document.getElementById('custPhone').value = '';
+        document.getElementById('discountInput').value = 0;
+        renderCart();
+
+        showStatus(`Bill ${res.bill.billNo} saved & stock updated!`, 'ok');
+        openReceipt(res.bill, true);
+      };
+
+      const onBillError = (err) => {
+        btn.disabled = false;
+        btn.textContent = '💾 Save & Print Bill';
+        showStatus(err.message, 'err');
+      };
+
+      if (IS_GAS_ENV) {
+        google.script.run
+          .withSuccessHandler(onBillSaved)
+          .withFailureHandler(onBillError)
+          .saveBill(payload);
+      } else {
+        apiPost('saveBill', payload).then(onBillSaved).catch(onBillError);
+      }
+    }
+
+    function openReceipt(bill, autoPrint) {
+      const area = document.getElementById('receiptArea');
+      const rowsHtml = bill.items.map(item => `
+        <tr>
+          <td>${escapeHtml(item.name)}</td>
+          <td class="num">${item.qty}</td>
+          <td class="num">${item.unitPrice.toFixed(2)}</td>
+          <td class="num">${item.lineTotal.toFixed(2)}</td>
+        </tr>
+      `).join('');
+
+      area.innerHTML = `
+        <div class="rcpt-center">
+          <div style="font-size:15px; font-weight:bold;">${escapeHtml(bill.storeName)}</div>
+          <div>${escapeHtml(bill.storeSubtitle)}</div>
+        </div>
+        <div class="rcpt-hr"></div>
+        <div><strong>Bill No:</strong> ${escapeHtml(bill.billNo)}</div>
+        <div><strong>Date:</strong> ${escapeHtml(bill.dateTime)}</div>
+        <div><strong>Customer:</strong> ${escapeHtml(bill.customerName)}</div>
+        ${bill.customerPhone ? `<div><strong>Phone:</strong> ${escapeHtml(bill.customerPhone)}</div>` : ''}
+        <div><strong>Payment:</strong> ${escapeHtml(bill.paymentMode)}</div>
+        <div class="rcpt-hr"></div>
+        <table class="rcpt-table">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th class="num">Qty</th>
+              <th class="num">Rate</th>
+              <th class="num">Amt</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        <div class="rcpt-hr"></div>
+        <div style="display:flex; justify-content:space-between;">
+          <span>Subtotal:</span><span>${bill.currency}${bill.subtotal.toFixed(2)}</span>
+        </div>
+        ${bill.discount > 0 ? `
+        <div style="display:flex; justify-content:space-between;">
+          <span>Discount:</span><span>-${bill.currency}${bill.discount.toFixed(2)}</span>
+        </div>` : ''}
+        <div style="display:flex; justify-content:space-between; font-size:14px; font-weight:bold; margin-top:4px;">
+          <span>GRAND TOTAL:</span><span>${bill.currency}${bill.grandTotal.toFixed(2)}</span>
+        </div>
+        <div class="rcpt-hr"></div>
+        <div class="rcpt-center">Thank You! Get Well Soon.</div>
+      `;
+
+      document.getElementById('receiptModal').classList.add('open');
+      if (autoPrint) {
+        setTimeout(() => window.print(), 300);
+      }
+    }
+
+    function closeReceiptModal() {
+      document.getElementById('receiptModal').classList.remove('open');
+      document.getElementById('barcodeInput').focus();
+    }
+
+    // Camera QR & Barcode Scanner
+    function toggleCamera() {
+      const readerEl = document.getElementById('reader');
+      const btn = document.getElementById('camBtn');
+
+      if (cameraRunning && html5QrCode) {
+        html5QrCode.stop().then(() => {
+          cameraRunning = false;
+          readerEl.style.display = 'none';
+          btn.textContent = '📷 Scan Using Camera (QR / Barcode)';
+        }).catch(() => {
+          cameraRunning = false;
+          readerEl.style.display = 'none';
+          btn.textContent = '📷 Scan Using Camera (QR / Barcode)';
+        });
+        return;
+      }
+
+      if (typeof Html5Qrcode === 'undefined') {
+        showStatus('Camera scanner library failed to load. Check internet connection.', 'err');
+        return;
+      }
+
+      readerEl.style.display = 'block';
+      btn.textContent = '⏹️ Stop Camera';
+      html5QrCode = new Html5Qrcode('reader');
+
+      html5QrCode.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 240, height: 160 } },
+        (decodedText) => {
+          const now = Date.now();
+          // Prevent duplicate rapid scans of the same bottle within 1.5s
+          if (decodedText === lastScanText && now - lastScanTime < 1500) return;
+          lastScanText = decodedText;
+          lastScanTime = now;
+          processScannedCode(decodedText);
+        },
+        () => {}
+      ).then(() => {
+        cameraRunning = true;
+      }).catch((err) => {
+        cameraRunning = false;
+        readerEl.style.display = 'none';
+        btn.textContent = '📷 Scan Using Camera (QR / Barcode)';
+        showStatus('Google Apps Script-നുള്ളിൽ Browser ക്യാമറ അനുവദിക്കില്ല. ക്യാമറ സ്കാനിംഗിനായി web/index.html Netlify Drop അല്ലെങ്കിൽ GitHub Pages-ൽ തുറക്കുക (USB സ്കാനർ ഇവിടെ നേരിട്ട് പ്രവർത്തിക്കും).', 'warn');
+        console.error(err);
+      });
+    }
+
+    function showStatus(msg, type) {
+      const el = document.getElementById('scanStatus');
+      el.className = 'status-msg ' + (type === 'ok' ? 'status-ok' : type === 'warn' ? 'status-warn' : 'status-err');
+      el.textContent = msg;
+    }
+
+    function beep(success) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = success ? 'sine' : 'sawtooth';
+        osc.frequency.value = success ? 880 : 220;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, success ? 90 : 200);
+      } catch (e) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+    function escapeAttr(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+  </script>
+</body>
+</html>
